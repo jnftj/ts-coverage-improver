@@ -1,0 +1,31 @@
+{
+  "name": "@tscoverage/frontend",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "prebuild": "npm run build -w @tscoverage/contract",
+    "predev": "npm run build -w @tscoverage/contract",
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@tscoverage/contract": "1.0.0",
+    "@fontsource-variable/bricolage-grotesque": "5.3.0",
+    "@fontsource-variable/dm-sans": "5.3.0",
+    "@tanstack/react-query": "5.108.4",
+    "lucide-react": "1.81.0",
+    "react": "19.2.0",
+    "react-dom": "19.2.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "4.3.5",
+    "@types/react": "19.2.2",
+    "@types/react-dom": "19.2.2",
+    "jsdom": "26.1.0",
+    "playwright-core": "1.65.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.7.3",
+    "vite": "6.4.6"
+  }
+}

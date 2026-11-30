@@ -1,0 +1,101 @@
+@import 'tailwindcss' source(none);
+@import '@fontsource-variable/dm-sans';
+@import '@fontsource-variable/bricolage-grotesque';
+@source "../";
+
+@theme {
+  --color-ink: #29253b;
+  --color-muted: #645f73;
+  --color-paper: #f7f6fa;
+  --color-brand: #5941a5;
+  --color-rule: #dedbe6;
+  --color-tint: #eeebfa;
+  --color-deep: #302449;
+  --color-gain: #66bda2;
+  --color-verified: #245e50;
+  --color-verified-tint: #e6f4ee;
+  --color-merged: #7138bd;
+  --color-merged-tint: #f1e7fb;
+  --color-danger: #811e2b;
+  --font-sans: 'DM Sans Variable', system-ui, sans-serif;
+  --font-display: 'Bricolage Grotesque Variable', system-ui, sans-serif;
+  --font-mono: ui-monospace, Menlo, monospace;
+  --animate-arrive: arrive 220ms ease-out both;
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(3px);
+    }
+    to {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+}
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-3 outline-brand;
+  }
+  h1 {
+    @apply font-display text-[1.5rem] leading-tight font-semibold tracking-tight sm:text-[1.75rem];
+  }
+  h2 {
+    @apply font-display text-xl leading-tight font-semibold tracking-tight;
+  }
+  a {
+    @apply text-brand underline underline-offset-3;
+  }
+  th,
+  td {
+    @apply px-3 py-2 sm:px-4;
+  }
+}
+@layer components {
+  .panel {
+    @apply rounded-xl border border-rule bg-white shadow-[0_2px_6px_#30244906];
+  }
+  .coverage-meter {
+    @apply relative isolate overflow-hidden rounded-full bg-rule;
+  }
+  .coverage-meter > span {
+    @apply absolute inset-y-0 left-0 origin-left motion-safe:transition-[width] motion-safe:duration-700 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)];
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-ready='true'] > .activity-entry {
+    grid-template-rows: 1fr;
+    transition:
+      grid-template-rows 220ms ease-out,
+      opacity 180ms ease-out;
+    @starting-style {
+      grid-template-rows: 0fr;
+      opacity: 0;
+    }
+  }
+}
+
+@media (width < 40rem) {
+  .file-table,
+  .file-table tbody {
+    display: block;
+  }
+  .file-table thead {
+    display: block;
+  }
+  .file-table thead tr {
+    @apply grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-center;
+  }
+  .file-table thead th {
+    width: auto;
+  }
+  .file-table tbody tr {
+    @apply grid grid-cols-[minmax(0,1fr)_auto] items-center px-1;
+  }
+  .file-table td {
+    @apply pt-1;
+  }
+}

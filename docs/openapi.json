@@ -1,0 +1,373 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "TS Coverage Improver API",
+    "version": "1.0.0",
+    "description": "Local dashboard API. Encode the slash in an owner/repository route parameter as %2F. Dashboard requests require a loopback Host. Writes also require an Origin matching the loopback server URL. GitHub authentication and execution failures are recorded on asynchronous jobs, so current dashboard controllers do not return 401 or 502 during normal operation."
+  },
+  "servers": [{ "url": "http://127.0.0.1:4317" }],
+  "paths": {
+    "/api/health": {
+      "get": {
+        "summary": "Check API liveness",
+        "responses": {
+          "200": {
+            "description": "API is responding",
+            "content": { "application/json": { "schema": { "type": "object", "required": ["status"], "properties": { "status": { "const": "ok" } } } } }
+          },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/api/repositories": {
+      "get": {
+        "summary": "List saved repositories",
+        "responses": {
+          "200": { "description": "Repositories with initial scan state, sync state, and snapshot totals", "content": { "application/json": { "schema": { "type": "array", "items": { "$ref": "#/components/schemas/Repository" } } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      },
+      "post": {
+        "summary": "Register a repository and queue its first scan",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object", "required": ["url"], "properties": { "url": { "type": "string", "examples": ["owner/repository"] } } } } } },
+        "responses": {
+          "201": { "description": "Saved repository", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Repository" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/repositories/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "delete": {
+        "summary": "Remove a repository and its local data",
+        "responses": {
+          "204": { "description": "Repository removed" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/repositories/{id}/coverage": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "get": {
+        "summary": "Read measured and pending coverage",
+        "parameters": [
+          { "name": "cutoff", "in": "query", "description": "Use target to follow the configured percentage. A value from 0 to 99 shows measured files strictly below the cutoff. 100, all, or an omitted cutoff includes all files.", "schema": { "oneOf": [{ "type": "integer", "minimum": 0, "maximum": 100 }, { "enum": ["target", "all"] }] } },
+          { "name": "search", "in": "query", "description": "Substring of a source path", "schema": { "type": "string", "maxLength": 200 } },
+          { "name": "sort", "in": "query", "schema": { "enum": ["coverage-asc", "coverage-desc", "path-asc", "path-desc"] } },
+          { "name": "after", "in": "query", "description": "Opaque filePage.next value returned with the same filters", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Latest snapshot, optional branch counts, jobs, sync state, and cursor", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CoveragePage" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/api/repositories/{id}/activity": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "get": {
+        "summary": "Read job or pull request history",
+        "parameters": [
+          { "name": "scope", "in": "query", "schema": { "enum": ["jobs", "prs"], "default": "jobs" } },
+          { "name": "file", "in": "query", "schema": { "type": "string" } },
+          { "name": "before", "in": "query", "description": "Opaque next value returned by the previous page", "schema": { "type": "string" } }
+        ],
+        "responses": {
+          "200": { "description": "Up to 30 entries with a continuation cursor", "content": { "application/json": { "schema": { "type": "object", "required": ["entries", "next"], "properties": { "entries": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } }, "next": { "type": ["string", "null"] } } } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/api/repositories/{id}/coverage-target": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "put": {
+        "summary": "Set a repository coverage target",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Target" } } } },
+        "responses": {
+          "200": { "description": "Saved target", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Target" } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/repositories/{id}/scans": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "post": {
+        "summary": "Queue a scan or return the equivalent active scan",
+        "requestBody": { "content": { "application/json": { "schema": { "type": "object", "properties": { "force": { "type": "boolean", "default": false, "description": "Remeasure even when the current commit already has a snapshot. If an unforced scan is running, queue one forced follow-up." } } } } } },
+        "responses": {
+          "202": { "$ref": "#/components/responses/Queued" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/repositories/{id}/improvements": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "post": {
+        "summary": "Generate and verify a new test",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/FileRequest" }, { "properties": { "dryRun": { "type": "boolean", "default": false, "description": "Save the verified test for approval before publication" } } }] } } } },
+        "responses": {
+          "202": { "$ref": "#/components/responses/Queued" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/repositories/{id}/resolutions": {
+      "parameters": [{ "$ref": "#/components/parameters/RepositoryId" }],
+      "post": {
+        "summary": "Revalidate a test and update the existing coverage PR",
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "allOf": [{ "$ref": "#/components/schemas/FileRequest" }, { "required": ["url"], "properties": { "url": { "type": "string", "format": "uri" } } }] } } } },
+        "responses": {
+          "202": { "$ref": "#/components/responses/Queued" },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/jobs/{id}": {
+      "parameters": [{ "$ref": "#/components/parameters/JobId" }],
+      "get": {
+        "summary": "Read a job and its optional captured failure detail",
+        "responses": {
+          "200": { "description": "Job status", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Job" } } } },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      },
+      "delete": {
+        "summary": "Request cancellation before publication begins",
+        "responses": {
+          "204": { "description": "Cancellation accepted. Poll the job for its durable stage." },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/jobs/{id}/preview": {
+      "parameters": [{ "$ref": "#/components/parameters/JobId" }],
+      "get": {
+        "summary": "Read a verified preview artifact",
+        "responses": {
+          "200": { "description": "Verified test bytes and coverage evidence", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Artifact" } } } },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/api/jobs/{id}/publish": {
+      "parameters": [{ "$ref": "#/components/parameters/JobId" }],
+      "post": {
+        "summary": "Queue publication of a current verified preview",
+        "responses": {
+          "202": { "$ref": "#/components/responses/Queued" },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "404": { "$ref": "#/components/responses/Problem" },
+          "409": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/github/connection": {
+      "get": {
+        "summary": "Read the worker's GitHub connection state",
+        "description": "GitHub authentication failures occur in the worker. This endpoint reports sign-in-required in its response so the dashboard can offer device sign-in.",
+        "responses": {
+          "200": { "description": "Connection state", "content": { "application/json": { "schema": { "type": "object", "required": ["state"], "properties": { "state": { "enum": ["checking", "connected", "sign-in-required", null] } } } } } },
+          "503": { "$ref": "#/components/responses/Unavailable" },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/api/github/sign-in": {
+      "get": {
+        "summary": "Read the current device sign-in attempt",
+        "responses": {
+          "200": { "description": "Sign-in state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      },
+      "post": {
+        "summary": "Start device sign-in when GitHub access needs to be restored",
+        "responses": {
+          "202": { "description": "Sign-in state", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/SignIn" } } } },
+          "403": { "$ref": "#/components/responses/OriginDenied" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    },
+    "/api/dashboard/events": {
+      "get": {
+        "summary": "Subscribe to dashboard change notifications",
+        "responses": {
+          "200": { "description": "Server-sent events. A refresh event prompts a fresh read.", "content": { "text/event-stream": { "schema": { "type": "string" } } } },
+          "403": { "$ref": "#/components/responses/OriginDenied" }
+        }
+      }
+    },
+    "/webhooks/github": {
+      "post": {
+        "summary": "Receive a GitHub delivery",
+        "description": "The optional separate receiver verifies the HMAC over the raw JSON body. Supported deliveries are deduplicated using their GitHub delivery ID.",
+        "servers": [{ "url": "http://127.0.0.1:{port}", "variables": { "port": { "default": "4318" } } }],
+        "parameters": [
+          { "name": "X-Hub-Signature-256", "in": "header", "required": true, "schema": { "type": "string", "pattern": "^sha256=[a-f0-9]{64}$" } },
+          { "name": "X-GitHub-Event", "in": "header", "required": true, "schema": { "type": "string" } },
+          { "name": "X-GitHub-Delivery", "in": "header", "description": "Required for supported push and pull request deliveries", "schema": { "type": "string" } }
+        ],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "202": { "description": "Delivery accepted or ignored", "content": { "application/json": { "schema": { "oneOf": [
+            { "type": "object", "required": ["status"], "properties": { "status": { "enum": ["ready", "checking", "ignored"] } } },
+            { "type": "object", "required": ["jobId"], "properties": { "jobId": { "type": "string" } } }
+          ] } } } },
+          "400": { "$ref": "#/components/responses/Problem" },
+          "403": { "description": "Missing or invalid delivery signature", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+          "413": { "$ref": "#/components/responses/Problem" },
+          "415": { "$ref": "#/components/responses/Problem" },
+          "503": { "$ref": "#/components/responses/Unavailable" }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "RepositoryId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" }, "example": "owner/repository" },
+      "JobId": { "name": "id", "in": "path", "required": true, "schema": { "type": "string" } }
+    },
+    "responses": {
+      "OriginDenied": { "description": "Dashboard request has an invalid Host or write Origin", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } } },
+      "Queued": {
+        "description": "Durable job accepted",
+        "content": { "application/json": { "schema": { "type": "object", "required": ["jobId"], "properties": { "jobId": { "type": "string" } } } } }
+      },
+      "Problem": {
+        "description": "Request failed",
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      },
+      "Unavailable": {
+        "description": "Temporary service or database unavailability",
+        "headers": { "Retry-After": { "schema": { "type": "string" } } },
+        "content": { "application/json": { "schema": { "$ref": "#/components/schemas/Problem" } } }
+      }
+    },
+    "schemas": {
+      "Problem": {
+        "type": "object",
+        "required": ["code", "message"],
+        "properties": { "message": { "type": "string" }, "jobId": { "type": "string" }, "code": { "type": "string" } }
+      },
+      "Repository": {
+        "type": "object",
+        "required": ["id", "mode"],
+        "properties": {
+          "id": { "type": "string" },
+          "mode": { "enum": ["github", "fixture"] },
+          "snapshot": {
+            "type": ["object", "null"],
+            "properties": {
+              "files": { "type": "integer" },
+              "covered": { "type": "integer" },
+              "total": { "type": "integer" },
+              "belowTarget": { "type": "integer", "description": "Measured files strictly below the repository line coverage target" },
+              "branches": { "type": "object" }
+            }
+          }
+        }
+      },
+      "Target": {
+        "type": "object",
+        "required": ["threshold"],
+        "properties": { "threshold": { "type": "integer", "minimum": 1, "maximum": 100 } }
+      },
+      "FileRequest": {
+        "type": "object",
+        "required": ["scanId", "path"],
+        "properties": { "scanId": { "type": "string" }, "path": { "type": "string" } }
+      },
+      "Job": {
+        "type": "object",
+        "required": ["id", "repo", "kind", "stage", "attempts"],
+        "properties": {
+          "id": { "type": "string" },
+          "repo": { "type": "string" },
+          "kind": { "enum": ["scan", "improvement", "resolution"] },
+          "stage": { "type": "string" },
+          "attempts": { "type": "integer", "minimum": 0 },
+          "detail": { "type": "string" },
+          "cancelRequested": { "type": "boolean" },
+          "scanUnchanged": { "const": true, "description": "The scan confirmed the measured default branch revision was unchanged" },
+          "reason": { "type": ["string", "null"] },
+          "url": { "type": ["string", "null"] },
+          "result": { "type": ["object", "null"] }
+        }
+      },
+      "Artifact": {
+        "type": "object",
+        "required": ["path", "content", "sha", "branch", "before", "after", "threshold"],
+        "properties": {
+          "path": { "type": "string" },
+          "content": { "type": "string" },
+          "sha": { "type": "string" },
+          "branch": { "type": "string" },
+          "before": { "type": "object" },
+          "after": { "type": "object" },
+          "threshold": { "type": "integer" }
+        }
+      },
+      "CoveragePage": {
+        "type": "object",
+        "required": ["repository", "mode", "threshold", "sync", "jobs", "summary", "filePage"],
+        "properties": {
+          "repository": { "type": "string" },
+          "mode": { "enum": ["github", "fixture"] },
+          "threshold": { "type": "integer" },
+          "sync": { "type": ["object", "null"] },
+          "syncSettings": {
+            "type": "object",
+            "required": ["webhooksConfigured", "checkIntervalSeconds"],
+            "properties": {
+              "webhooksConfigured": { "type": "boolean" },
+              "checkIntervalSeconds": { "type": "integer", "minimum": 1 }
+            }
+          },
+          "jobs": { "type": "array", "items": { "$ref": "#/components/schemas/Job" } },
+          "summary": { "type": ["object", "null"] },
+          "scan": { "type": "object" },
+          "filePage": { "type": "object", "required": ["after", "next"], "properties": { "after": { "type": ["string", "null"] }, "next": { "type": ["string", "null"] } } }
+        }
+      },
+      "SignIn": {
+        "type": "object",
+        "required": ["state"],
+        "properties": { "state": { "enum": ["idle", "starting", "ready", "complete", "failed"] }, "code": { "type": "string" }, "message": { "type": "string" } }
+      }
+    }
+  }
+}

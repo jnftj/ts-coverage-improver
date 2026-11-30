@@ -1,0 +1,39 @@
+{
+  "name": "ts-coverage-improver",
+  "version": "1.0.0",
+  "private": true,
+  "workspaces": [
+    "backend",
+    "frontend",
+    "packages/contract"
+  ],
+  "engines": {
+    "node": ">=22.23.5",
+    "npm": ">=10"
+  },
+  "scripts": {
+    "build": "npm run build -w backend && npm run build -w frontend",
+    "setup": "sh scripts/with-node.sh scripts/setup.cjs",
+    "auth:github": "node scripts/github-cli.cjs",
+    "start": "node scripts/start.cjs",
+    "api": "node scripts/start.cjs server",
+    "worker": "node scripts/start.cjs worker",
+    "lint": "eslint backend frontend packages scripts sandbox eslint.config.mjs --max-warnings 0",
+    "lint:complexity": "TSCOVERAGE_COMPLEXITY_AUDIT=1 eslint backend/src frontend/src packages/contract/src sandbox",
+    "format": "prettier --write backend frontend packages sandbox scripts .github eslint.config.mjs",
+    "test": "node scripts/review/run.mjs",
+    "test:sanity": "npm run build && node scripts/test-sanity.mjs",
+    "test:docker": "npm run build -w backend && node backend/dist/test/docker-smoke.js",
+    "review:pr": "sh scripts/with-node.sh scripts/review/pr.mjs",
+    "images:runner": "node backend/dist/src/infrastructure/runner-image.js",
+    "format:check": "prettier --check backend frontend packages sandbox scripts .github eslint.config.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "eslint": "10.16.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "globals": "17.14.0",
+    "prettier": "3.10.1",
+    "typescript-eslint": "8.74.0"
+  }
+}

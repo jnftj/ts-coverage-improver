@@ -1,0 +1,9 @@
+node_modules/
+dist/
+data/
+.env
+.env.webhook
+.webhook-setup-*/
+coverage/
+.DS_Store
+.setup-env-*/
